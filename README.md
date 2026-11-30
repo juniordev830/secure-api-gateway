@@ -49,3 +49,5 @@ O token de gateway deve ter de 32 a 4.096 caracteres, sem espaços nas extremida
 ## Código e roteiro de estudo
 
 Onde testaria os limites entre rota pública, rota protegida e upstream local? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+O gateway mantém uma cópia da URL validada, limita requisições antes da leitura do corpo e envia `WWW-Authenticate: Bearer realm="api"` nas respostas 401 e `Retry-After: 60` quando a cota de IP é atingida.
