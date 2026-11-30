@@ -44,4 +44,4 @@ O [guia de validação](docs/GUIA_DE_VALIDACAO.md) descreve o estado do código,
 
 O token de gateway deve ter de 32 a 4.096 caracteres, sem espaços nas extremidades nem controles. O proxy verifica integralmente o corpo antes de enviá-lo ao upstream: mesmo em requisições chunked ou sem `Content-Length`, um corpo acima de 1 MiB recebe HTTP 413 sem envio parcial ao serviço local.
 
-O gateway copia internamente a URL validada do upstream para que alterações posteriores no objeto original não redirecionem requisições. Respostas 401 anunciam autenticação Bearer; respostas 429 incluem Retry-After conservador de 60 segundos. Não substitui autenticação individual ou isolamento de serviços.
+O gateway mantém uma cópia da URL validada, limita requisições antes da leitura do corpo e envia `WWW-Authenticate: Bearer realm="api"` nas respostas 401 e `Retry-After: 60` quando a cota de IP é atingida.

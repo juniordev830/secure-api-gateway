@@ -314,5 +314,5 @@ func TestValidatedUpstreamCannotBeChangedByCaller(t *testing.T) {
     if res.Code != http.StatusNoContent { t.Fatalf("expected 204, got %d", res.Code) }
     unauth := httptest.NewRecorder()
     h.ServeHTTP(unauth, httptest.NewRequest(http.MethodGet, "/api/test", nil))
-    if unauth.Header().Get("WWW-Authenticate") != "Bearer" { t.Fatal("missing authentication challenge") }
+    if unauth.Header().Get("WWW-Authenticate") != `Bearer realm="api"` { t.Fatal("missing authentication challenge") }
 }
