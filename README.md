@@ -10,6 +10,9 @@ Gateway HTTP em Go com proxy reverso para um **upstream local e fixo**, token ob
 
 ## Como executar
 
+Use a versão do Go declarada em [go.mod](go.mod). O ponto de entrada é
+`cmd/gateway`; o pacote na raiz contém o handler e os testes de proxy.
+
 ```bash
 export GATEWAY_TOKEN="$(python -c 'import secrets;print(secrets.token_urlsafe(40))')"
 export GATEWAY_UPSTREAM=http://127.0.0.1:9000
@@ -20,6 +23,7 @@ go run ./cmd/gateway
 
 ```bash
 go test -race ./...
+go vet ./...
 ```
 
 O GitHub Actions executa os testes automaticamente em pushes e pull requests.
