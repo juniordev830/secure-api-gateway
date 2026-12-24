@@ -6,7 +6,7 @@ Gateway HTTP em Go com proxy reverso para um **upstream local e fixo**, token ob
 
 ## Estado
 
-**MVP funcional / projeto inicial de portfólio.** Implementa o núcleo descrito abaixo, mas não é produto pronto para produção.
+**MVP funcional de portfólio, limitado ao uso local.** A versão atual tem um upstream HTTP fixo, autenticação, limites e tratamento de falhas. Não é produto pronto para produção.
 
 ## Como executar
 
@@ -19,14 +19,42 @@ export GATEWAY_UPSTREAM=http://127.0.0.1:9000
 go run ./cmd/gateway
 ```
 
+## Arquitetura
+
+```mermaid
+flowchart TD
+    A["Cliente HTTP local"] --> B["cmd/gateway: servidor e timeouts"]
+    B --> C{"Rota"}
+    C -->|health| H["200 público"]
+    C -->|api| D["Validação da rota e limite por IP"]
+    D --> E["Token Bearer e limite de concorrência"]
+    E --> F["Leitura limitada a 1 MiB"]
+    F --> G["ReverseProxy: remove credenciais"]
+    G --> U["Upstream HTTP local fixo"]
+    G -->|falha de transporte| X["502 genérico, no-store"]
+```
+
+Teste a saúde sem autenticação: `curl http://127.0.0.1:8080/health`.
+Com um serviço fictício escutando na porta 9000, use
+`curl -H "Authorization: Bearer $GATEWAY_TOKEN" http://127.0.0.1:8080/api/check`.
+O recurso precisa existir no upstream. Se este estiver indisponível, o gateway retorna 502 sem detalhes internos, com `Cache-Control: no-store`. Respostas HTTP do upstream (inclusive 503) são encaminhadas normalmente.
+
 ## Testes
 
 ```bash
 go test -race ./...
 go vet ./...
+go build ./cmd/gateway
 ```
 
-O GitHub Actions executa os testes automaticamente em pushes e pull requests.
+O GitHub Actions executa testes, análise estática, compilação e análise de vulnerabilidades alcançáveis com `govulncheck@v1.11.0` em pushes e pull requests. Para reproduzir a última verificação:
+
+```bash
+go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+govulncheck ./...
+```
+
+A análise de vulnerabilidades consulta a base oficial do Go; resultados podem variar conforme novos avisos são publicados.
 
 ## Segurança e limitações
 

@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -95,23 +96,31 @@ func NewHandler(upstream *url.URL, token string) (http.Handler, error) {
 	}
 	// Rewrite discards untrusted X-Forwarded-* headers before deriving trusted
 	// forwarding metadata from the actual incoming request.
-	proxy := &httputil.ReverseProxy{Transport: transport, Rewrite: func(pr *httputil.ProxyRequest) {
-		pr.SetURL(&target)
-		pr.Out.Header.Del("Authorization")       // Never leak the gateway token.
-		pr.Out.Header.Del("Proxy-Authorization") // Do not forward client proxy credentials.
-		pr.Out.Header.Del("Cookie")
-		pr.Out.Header.Del("Forwarded")
-		pr.Out.Header.Del("X-Real-IP")
-		// ReverseProxy removes the standard forwarding trio, but custom
-		// X-Forwarded-* values may still be copied from the client. An
-		// upstream must never mistake those values for gateway assertions.
-		for name := range pr.Out.Header {
-			if strings.HasPrefix(strings.ToLower(name), "x-forwarded-") {
-				delete(pr.Out.Header, name)
+	proxy := &httputil.ReverseProxy{
+		Transport: transport,
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			// Connection errors can contain internal addresses or request details.
+			log.Print("gateway: upstream unavailable")
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, "upstream unavailable", http.StatusBadGateway)
+		},
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(&target)
+			pr.Out.Header.Del("Authorization")       // Never leak the gateway token.
+			pr.Out.Header.Del("Proxy-Authorization") // Do not forward client proxy credentials.
+			pr.Out.Header.Del("Cookie")
+			pr.Out.Header.Del("Forwarded")
+			pr.Out.Header.Del("X-Real-IP")
+			// ReverseProxy removes the standard forwarding trio, but custom
+			// X-Forwarded-* values may still be copied from the client. An
+			// upstream must never mistake those values for gateway assertions.
+			for name := range pr.Out.Header {
+				if strings.HasPrefix(strings.ToLower(name), "x-forwarded-") {
+					delete(pr.Out.Header, name)
+				}
 			}
-		}
-		pr.SetXForwarded()
-	}}
+			pr.SetXForwarded()
+		}}
 	rl := &limiter{buckets: make(map[string]window)}
 	inFlight := make(chan struct{}, maxInFlight)
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
