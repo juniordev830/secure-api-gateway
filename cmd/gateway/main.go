@@ -29,7 +29,7 @@ func main() {
 	}
 	upstream, err := url.Parse(target)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("invalid GATEWAY_UPSTREAM URL")
 	}
 	handler, err := gateway.NewHandler(upstream, os.Getenv("GATEWAY_TOKEN"))
 	if err != nil {
