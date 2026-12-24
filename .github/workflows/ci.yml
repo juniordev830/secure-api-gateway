@@ -17,3 +17,5 @@ jobs:
       - run: go build ./cmd/gateway
       - run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
       - run: govulncheck ./...
+      - run: python3 scripts/test_candidate.py
+      - run: go test -run '^$' -bench BenchmarkGatewayHealth -benchmem -count 5

@@ -29,7 +29,7 @@ flowchart TD
     C -->|api| D["Validação da rota e limite por IP"]
     D --> E["Token Bearer e limite de concorrência"]
     E --> F["Leitura limitada a 1 MiB"]
-    F --> G["ReverseProxy: remove credenciais"]
+    F --> G["ReverseProxy: remove credenciais e força no-store"]
     G --> U["Upstream HTTP local fixo"]
     G -->|falha de transporte| X["502 genérico, no-store"]
 ```
@@ -83,3 +83,12 @@ O token de gateway deve ter de 32 a 4.096 caracteres, sem espaços nas extremida
 Onde testaria os limites entre rota pública, rota protegida e upstream local? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
 
 O gateway mantém uma cópia da URL validada, limita requisições antes da leitura do corpo e envia `WWW-Authenticate: Bearer realm="api"` nas respostas 401 e `Retry-After: 60` quando a cota de IP é atingida.
+
+## Candidato interno e privacidade
+
+Respostas de `/api/*`, mesmo recusadas, recebem `Cache-Control: no-store`;
+a diretiva conflitante do upstream é descartada. Isso evita orientar caches a
+armazenarem respostas protegidas, mas não controla caches que ignorem HTTP.
+Veja o [guia do candidato 0.1.1](docs/CANDIDATO.md) para compilar e validar
+um ZIP reproduzível, teste de loopback, medição e reversão. A licença autoral
+permanece indefinida; o pacote não constitui distribuição comercial.
