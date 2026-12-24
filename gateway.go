@@ -25,6 +25,19 @@ const (
 	maxInFlight                    = 32
 )
 
+// ReverseProxy reads trailers after copying and closing the body. An upstream
+// may send additional trailers that were not announced in its initial headers.
+type privateCacheBody struct {
+	io.ReadCloser
+	response *http.Response
+}
+
+func (body privateCacheBody) Close() error {
+	err := body.ReadCloser.Close()
+	body.response.Trailer.Del("Cache-Control")
+	return err
+}
+
 type window struct {
 	since time.Time
 	count int
@@ -98,6 +111,14 @@ func NewHandler(upstream *url.URL, token string) (http.Handler, error) {
 	// forwarding metadata from the actual incoming request.
 	proxy := &httputil.ReverseProxy{
 		Transport: transport,
+		ModifyResponse: func(response *http.Response) error {
+			// The gateway already sets no-store on protected routes. Do not
+			// allow upstream headers to introduce contradictory cache directives.
+			response.Header.Del("Cache-Control")
+			response.Trailer.Del("Cache-Control")
+			response.Body = privateCacheBody{response.Body, response}
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			// Connection errors can contain internal addresses or request details.
 			log.Print("gateway: upstream unavailable")
@@ -133,6 +154,8 @@ func NewHandler(upstream *url.URL, token string) (http.Handler, error) {
 			http.NotFound(w, req)
 			return
 		}
+		// Protected data and authentication failures must never be cached.
+		w.Header().Set("Cache-Control", "no-store")
 		canonical := path.Clean(req.URL.Path)
 		escaped := strings.ToLower(req.URL.EscapedPath())
 		if canonical != strings.TrimSuffix(req.URL.Path, "/") ||
