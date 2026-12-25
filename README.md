@@ -2,7 +2,7 @@
 
 **Navegação** · [Estado](#estado) · [Como executar](#como-executar) · [Testes](#testes) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
 
-Gateway HTTP em Go com proxy reverso para um **upstream local e fixo**, token obrigatório e limite simples de 60 requisições/minuto por IP. A rota `/health` é pública e `/api/*` exige exatamente um cabeçalho `Authorization: Bearer TOKEN`; requisições com múltiplos valores de autorização são rejeitadas.
+Gateway HTTP em Go com proxy reverso para um **upstream local e fixo**, token obrigatório e limite simples de 60 requisições/minuto por IP. A rota `/health` é pública e `/api/*` exige exatamente um cabeçalho `Authorization: Bearer TOKEN`; o esquema aceita um ou mais espaços ASCII antes do token, sem alterar o valor da credencial recebido pelo handler. Tabulação como separador e múltiplos valores de autorização são rejeitados.
 
 ## Estado
 
@@ -45,9 +45,12 @@ O recurso precisa existir no upstream. Se este estiver indisponível, o gateway 
 go test -race ./...
 go vet ./...
 go build ./cmd/gateway
+python3 scripts/test_candidate.py
 ```
 
-O GitHub Actions executa testes, análise estática, compilação e análise de vulnerabilidades alcançáveis com `govulncheck@v1.11.0` em pushes e pull requests. Para reproduzir a última verificação:
+O GitHub Actions executa testes, análise estática, compilação, validação
+da suíte completa no candidato extraído e análise de vulnerabilidades
+alcançáveis com `govulncheck@v1.11.0` em pushes e pull requests. Para reproduzir a última verificação:
 
 ```bash
 go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
@@ -89,6 +92,7 @@ O gateway mantém uma cópia da URL validada, limita requisições antes da leit
 Respostas de `/api/*`, mesmo recusadas, recebem `Cache-Control: no-store`;
 a diretiva conflitante do upstream é descartada. Isso evita orientar caches a
 armazenarem respostas protegidas, mas não controla caches que ignorem HTTP.
-Veja o [guia do candidato 0.1.1](docs/CANDIDATO.md) para compilar e validar
-um ZIP reproduzível, teste de loopback, medição e reversão. A licença autoral
+Veja o [guia do candidato 0.1.2](docs/CANDIDATO.md) para compilar e validar
+um ZIP reproduzível com os testes completos, reconstrução a partir da
+extração, teste de loopback, medição e reversão. A licença autoral
 permanece indefinida; o pacote não constitui distribuição comercial.

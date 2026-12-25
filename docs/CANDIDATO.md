@@ -1,10 +1,11 @@
-# Candidato interno 0.1.1
+# Candidato interno 0.1.2
 
 Gateway HTTP local, Go na versão de `go.mod`, sem dependências de produção
 externas à biblioteca padrão. Não é distribuição licenciada: a licença autoral
 continua indefinida. O pacote não inclui credenciais, dados, binários ou SDK.
 
-No clone, com Go e Python 3 já disponíveis:
+No clone ou no diretório extraído, com Go, compilador C compatível com
+o detector de corridas do Go e Python 3 já disponíveis:
 
 ```sh
 python3 scripts/package_candidate.py /tmp/gateway-candidato.zip
@@ -13,9 +14,15 @@ go test -run '^$' -bench BenchmarkGatewayHealth -benchmem -count 5
 ```
 
 O destino deve ser novo. O manifesto cobre hashes SHA-256; duas gerações
-com os mesmos arquivos são idênticas. O teste confere a extração, compila
-sem buscar dependências e executa um teste HTTP real exclusivamente em
-loopback, medindo cinco lotes de dez requisições após aquecimento, sem ultrapassar a cota. O benchmark mede apenas a rota de saúde e alocações do handler,
+com os mesmos arquivos são idênticas. A lista explícita de fontes rejeita
+qualquer arquivo Go ou teste de regressão não incluído (exceto diretórios
+ocultos). O teste confere a extração, reconstrói o mesmo ZIP usando os
+scripts incluídos, compila sem buscar dependências nem metadados Git do
+diretório pai e executa a suíte Go
+completa com o detector de corridas a partir das fontes extraídas. O teste
+HTTP real exclusivamente em loopback usa vários espaços ASCII entre
+`Bearer` e o token, medindo cinco lotes de dez requisições após
+aquecimento, sem ultrapassar a cota. O benchmark mede apenas a rota de saúde e alocações do handler,
 incluindo o recorder, não a capacidade do proxy em produção.
 
 As respostas de rotas protegidas recebem `Cache-Control: no-store`, inclusive

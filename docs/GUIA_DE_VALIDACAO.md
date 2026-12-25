@@ -17,9 +17,14 @@ Ao alterar funcionalidade, registrar no PR os comandos executados e os resultado
 ## Cenários a incluir na regressão
 
 - Múltiplos cabeçalhos `Authorization` e rota protegida sem token.
+- Um ou mais espaços ASCII no esquema Bearer, sem aceitar separadores de
+  tabulação, outros caracteres de espaço ou credenciais incorretas.
 - Carga alta e saturação dos 4.096 buckets, sem crescimento adicional do mapa.
 - Reutilização de bucket expirado e limpeza periódica de entradas antigas.
 - Cabeçalhos encaminhados, upstream indisponível (502 genérico, no-store e logs sem endereço interno) e IP spoofado. Resposta 503 do upstream mantém seu corpo e Retry-After.
+- Candidato ZIP: lista de fontes Go e testes completa, reconstrução idêntica
+  após extração e suíte com detector de corridas executada sem baixar
+  dependências. Use `python3 scripts/test_candidate.py`.
 
 ## Riscos e evolução
 

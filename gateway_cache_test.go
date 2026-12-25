@@ -81,7 +81,9 @@ func TestGatewayLoopbackSmoke(t *testing.T) {
 		started := time.Now()
 		for request := 0; request < 10; request++ {
 			req, _ := http.NewRequest("GET", server.URL+"/api/check", nil)
-			req.Header.Set("Authorization", "Bearer "+token)
+			// Exercise the multi-space scheme over actual HTTP, not only a
+			// direct handler call. The upstream must still see no token.
+			req.Header.Set("Authorization", "Bearer   "+token)
 			res, err := server.Client().Do(req)
 			if err != nil {
 				t.Fatal(err)
