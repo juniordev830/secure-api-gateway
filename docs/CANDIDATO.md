@@ -13,7 +13,15 @@ python3 scripts/test_candidate.py
 go test -run '^$' -bench BenchmarkGatewayHealth -benchmem -count 5
 ```
 
-O destino deve ser novo. O manifesto cobre hashes SHA-256; duas gerações
+O destino deve ser novo. Em POSIX é criado com modo 0600 (ou mais
+restrito), não sobrescreve arquivos existentes nem segue links simbólicos
+de destino. O empacotador exige arquivos fonte regulares sem links
+simbólicos ou físicos, conferidos também pelo descritor aberto. Use somente
+checkout e diretório de destino confiáveis; a inspeção não isola diretórios
+hostis ou alterações concorrentes, e a proteção por ACL no Windows depende
+do ambiente. As regressões de pacote exercitam permissão de criação,
+exclusividade e recusa de alias de fonte usando dados sintéticos.
+O manifesto cobre hashes SHA-256; duas gerações
 com os mesmos arquivos são idênticas. A lista explícita de fontes rejeita
 qualquer arquivo Go ou teste de regressão não incluído (exceto diretórios
 ocultos). O teste confere a extração, reconstrói o mesmo ZIP usando os
