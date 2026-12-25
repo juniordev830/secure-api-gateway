@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -37,6 +38,49 @@ class CandidateTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Go source"):
                     build(output)
             self.assertFalse(output.exists())
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permissions and links")
+    def test_candidate_private_permissions_and_existing_destination(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "private.zip"
+            previous_umask = os.umask(0o022)
+            try:
+                build(output)
+            finally:
+                os.umask(previous_umask)
+            self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o600)
+            original = output.read_bytes()
+            alias = root / "alias.zip"
+            alias.symlink_to(output)
+            for destination in (output, alias):
+                with self.assertRaises(FileExistsError):
+                    build(destination)
+            self.assertTrue(alias.is_symlink())
+            self.assertEqual(output.read_bytes(), original)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX hard links")
+    def test_candidate_refuses_hardlinked_source(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "checkout"
+            checkout.mkdir()
+            for name in FILES:
+                destination = checkout / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, destination)
+            original = root / "synthetic-private.txt"
+            original.write_bytes(b"synthetic fixture outside checkout")
+            readme = checkout / "README.md"
+            readme.unlink()
+            os.link(original, readme)
+            output = root / "blocked.zip"
+            with patch("package_candidate.ROOT", checkout):
+                with self.assertRaisesRegex(ValueError, "regular"):
+                    build(output)
+            self.assertFalse(output.exists())
+            self.assertEqual(original.read_bytes(), b"synthetic fixture outside checkout")
+            self.assertTrue(original.samefile(readme))
 
     def test_candidate(self):
         with TemporaryDirectory() as tmp:

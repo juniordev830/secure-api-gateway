@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
@@ -29,17 +31,27 @@ def build(destination):
         path = ROOT / name
         if path.resolve() != path or not path.is_file():
             raise ValueError("candidate requires regular source files")
-        entries[name] = path.read_bytes()
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(path, flags), "rb") as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("candidate requires regular source files with one hard link")
+            entries[name] = source.read()
     entries["MANIFEST.json"] = (json.dumps({"version": "0.1.2", "status": "internal-source-candidate",
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in entries.items()}},
         sort_keys=True, indent=2) + "\n").encode()
-    with ZipFile(destination,"x") as archive:
-        for name,data in sorted(entries.items()):
-            entry = ZipInfo(name,(1980,1,1,0,0,0))
-            entry.create_system = 3
-            entry.external_attr = 0o100644 << 16
-            archive.writestr(entry,data)
-    return hashlib.sha256(destination.read_bytes()).hexdigest()
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    # Request private permissions at creation, not after bytes are written.
+    with os.fdopen(os.open(destination, flags, 0o600), "w+b") as target:
+        with ZipFile(target, "w") as archive:
+            for name, data in sorted(entries.items()):
+                entry = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                archive.writestr(entry, data)
+        target.seek(0)
+        return hashlib.sha256(target.read()).hexdigest()
 
 
 if __name__ == "__main__":
