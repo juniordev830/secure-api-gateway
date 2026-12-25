@@ -181,6 +181,8 @@ func NewHandler(upstream *url.URL, token string) (http.Handler, error) {
 			return
 		}
 		scheme, received, ok := strings.Cut(authorizations[0], " ")
+		// Bearer allows one or more ASCII spaces before the token.
+		received = strings.TrimLeft(received, " ")
 		if !ok || !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare([]byte(received), []byte(token)) != 1 {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="api"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
