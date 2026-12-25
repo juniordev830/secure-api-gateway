@@ -19,7 +19,7 @@ Ao alterar funcionalidade, registrar no PR os comandos executados e os resultado
 - Múltiplos cabeçalhos `Authorization` e rota protegida sem token.
 - Carga alta e saturação dos 4.096 buckets, sem crescimento adicional do mapa.
 - Reutilização de bucket expirado e limpeza periódica de entradas antigas.
-- Cabeçalhos encaminhados, upstream indisponível e IP spoofado.
+- Cabeçalhos encaminhados, upstream indisponível (502 genérico, no-store e logs sem endereço interno) e IP spoofado. Resposta 503 do upstream mantém seu corpo e Retry-After.
 
 ## Riscos e evolução
 

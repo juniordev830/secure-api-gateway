@@ -1,6 +1,7 @@
 package gateway
 import (
     "fmt"
+    "io"
     "net/http"
     "net/http/httptest"
     "net/url"
@@ -289,4 +290,104 @@ func TestUnknownLengthOversizedBodyDoesNotReachUpstream(t *testing.T) {
     if response.Code != http.StatusRequestEntityTooLarge || reached {
         t.Fatalf("expected 413 before proxy: code=%d reached=%v", response.Code, reached)
     }
+}
+
+type observedBody struct{ read bool }
+
+func (body *observedBody) Read(_ []byte) (int, error) {
+	body.read = true
+	return 0, io.EOF
+}
+
+func (*observedBody) Close() error { return nil }
+
+func TestLimitsRequestsBeforeReadingBody(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer target.Close()
+	upstream, _ := url.Parse(target.URL)
+	token := strings.Repeat("a", 40)
+	handler, err := NewHandler(upstream, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 60; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/api/jobs", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		if response.Code != http.StatusNoContent {
+			t.Fatalf("request %d returned %d", i, response.Code)
+		}
+	}
+	body := &observedBody{}
+	req := httptest.NewRequest(http.MethodPost, "/api/jobs", body)
+	req.Header.Set("Authorization", "Bearer "+token)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if response.Code != http.StatusTooManyRequests || body.read {
+		t.Fatalf("expected 429 and an unread body, got status %d, read %t", response.Code, body.read)
+	}
+}
+
+func TestRejectsNonCanonicalRoutes(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("noncanonical path reached the upstream")
+	}))
+	defer target.Close()
+	upstream, _ := url.Parse(target.URL)
+	token := strings.Repeat("a", 40)
+	handler, err := NewHandler(upstream, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"/api/../health", "/api/jobs//list", "/api/jobs%2Flist", "/api/jobs%5Clist"} {
+		req := httptest.NewRequest(http.MethodGet, route, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		if response.Code != http.StatusBadRequest {
+			t.Errorf("%s returned %d", route, response.Code)
+		}
+	}
+}
+
+func TestValidatedUpstreamCannotBeChangedByCaller(t *testing.T) {
+	original := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer original.Close()
+	changed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("mutated URL redirected a validated gateway")
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer changed.Close()
+	u, err := url.Parse(original.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := url.Parse(changed.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := strings.Repeat("a", 40)
+	h, err := NewHandler(u, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*u = *next
+	req := httptest.NewRequest(http.MethodGet, "/api/test", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	h.ServeHTTP(res, req)
+	if res.Code != http.StatusNoContent {
+		t.Fatalf("expected 204, got %d", res.Code)
+	}
+	unauth := httptest.NewRecorder()
+	h.ServeHTTP(unauth, httptest.NewRequest(http.MethodGet, "/api/test", nil))
+	if unauth.Code != http.StatusUnauthorized || unauth.Header().Get("WWW-Authenticate") != `Bearer realm="api"` {
+		t.Fatal("missing authentication challenge")
+	}
 }

@@ -1,12 +1,17 @@
 # Secure API Gateway
 
+**Navegação** · [Estado](#estado) · [Como executar](#como-executar) · [Testes](#testes) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
+
 Gateway HTTP em Go com proxy reverso para um **upstream local e fixo**, token obrigatório e limite simples de 60 requisições/minuto por IP. A rota `/health` é pública e `/api/*` exige exatamente um cabeçalho `Authorization: Bearer TOKEN`; requisições com múltiplos valores de autorização são rejeitadas.
 
 ## Estado
 
-**MVP funcional / projeto inicial de portfólio.** Implementa o núcleo descrito abaixo, mas não é produto pronto para produção.
+**MVP funcional de portfólio, limitado ao uso local.** A versão atual tem um upstream HTTP fixo, autenticação, limites e tratamento de falhas. Não é produto pronto para produção.
 
 ## Como executar
+
+Use a versão do Go declarada em [go.mod](go.mod). O ponto de entrada é
+`cmd/gateway`; o pacote na raiz contém o handler e os testes de proxy.
 
 ```bash
 export GATEWAY_TOKEN="$(python -c 'import secrets;print(secrets.token_urlsafe(40))')"
@@ -14,13 +19,42 @@ export GATEWAY_UPSTREAM=http://127.0.0.1:9000
 go run ./cmd/gateway
 ```
 
+## Arquitetura
+
+```mermaid
+flowchart TD
+    A["Cliente HTTP local"] --> B["cmd/gateway: servidor e timeouts"]
+    B --> C{"Rota"}
+    C -->|health| H["200 público"]
+    C -->|api| D["Validação da rota e limite por IP"]
+    D --> E["Token Bearer e limite de concorrência"]
+    E --> F["Leitura limitada a 1 MiB"]
+    F --> G["ReverseProxy: remove credenciais e força no-store"]
+    G --> U["Upstream HTTP local fixo"]
+    G -->|falha de transporte| X["502 genérico, no-store"]
+```
+
+Teste a saúde sem autenticação: `curl http://127.0.0.1:8080/health`.
+Com um serviço fictício escutando na porta 9000, use
+`curl -H "Authorization: Bearer $GATEWAY_TOKEN" http://127.0.0.1:8080/api/check`.
+O recurso precisa existir no upstream. Se este estiver indisponível, o gateway retorna 502 sem detalhes internos, com `Cache-Control: no-store`. Respostas HTTP do upstream (inclusive 503) são encaminhadas normalmente.
+
 ## Testes
 
 ```bash
 go test -race ./...
+go vet ./...
+go build ./cmd/gateway
 ```
 
-O GitHub Actions executa os testes automaticamente em pushes e pull requests.
+O GitHub Actions executa testes, análise estática, compilação e análise de vulnerabilidades alcançáveis com `govulncheck@v1.11.0` em pushes e pull requests. Para reproduzir a última verificação:
+
+```bash
+go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+govulncheck ./...
+```
+
+A análise de vulnerabilidades consulta a base oficial do Go; resultados podem variar conforme novos avisos são publicados.
 
 ## Segurança e limitações
 
@@ -43,3 +77,18 @@ Projeto de Engenharia de Software mantido na conta [juniordev830](https://github
 O [guia de validação](docs/GUIA_DE_VALIDACAO.md) descreve o estado do código, as verificações reproduzíveis e os riscos a observar ao revisar novas alterações.
 
 O token de gateway deve ter de 32 a 4.096 caracteres, sem espaços nas extremidades nem controles. O proxy verifica integralmente o corpo antes de enviá-lo ao upstream: mesmo em requisições chunked ou sem `Content-Length`, um corpo acima de 1 MiB recebe HTTP 413 sem envio parcial ao serviço local.
+
+## Código e roteiro de estudo
+
+Onde testaria os limites entre rota pública, rota protegida e upstream local? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+O gateway mantém uma cópia da URL validada, limita requisições antes da leitura do corpo e envia `WWW-Authenticate: Bearer realm="api"` nas respostas 401 e `Retry-After: 60` quando a cota de IP é atingida.
+
+## Candidato interno e privacidade
+
+Respostas de `/api/*`, mesmo recusadas, recebem `Cache-Control: no-store`;
+a diretiva conflitante do upstream é descartada. Isso evita orientar caches a
+armazenarem respostas protegidas, mas não controla caches que ignorem HTTP.
+Veja o [guia do candidato 0.1.1](docs/CANDIDATO.md) para compilar e validar
+um ZIP reproduzível, teste de loopback, medição e reversão. A licença autoral
+permanece indefinida; o pacote não constitui distribuição comercial.
