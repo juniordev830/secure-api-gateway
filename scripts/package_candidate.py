@@ -8,6 +8,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+MAX_SOURCE_BYTES = 2 * 1024 * 1024
 FILES = ("README.md", "go.mod", "gateway.go", "gateway_test.go",
          "gateway_bearer_spacing_test.go",
          "gateway_errors_test.go", "gateway_local_compatibility_test.go",
@@ -37,7 +38,12 @@ def build(destination):
             info = os.fstat(source.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise ValueError("candidate requires regular source files with one hard link")
-            entries[name] = source.read()
+            if info.st_size > MAX_SOURCE_BYTES:
+                raise ValueError("candidate source size exceeds 2 MiB")
+            data = source.read(MAX_SOURCE_BYTES + 1)
+            if len(data) > MAX_SOURCE_BYTES:
+                raise ValueError("candidate source size exceeds 2 MiB")
+            entries[name] = data
     entries["MANIFEST.json"] = (json.dumps({"version": "0.1.2", "status": "internal-source-candidate",
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in entries.items()}},
         sort_keys=True, indent=2) + "\n").encode()

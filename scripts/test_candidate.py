@@ -82,6 +82,59 @@ class CandidateTest(unittest.TestCase):
             self.assertEqual(original.read_bytes(), b"synthetic fixture outside checkout")
             self.assertTrue(original.samefile(readme))
 
+    def test_candidate_source_size_boundary(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "checkout"
+            for name in FILES:
+                destination = checkout / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, destination)
+            readme = checkout / "README.md"
+            limit = 2 * 1024 * 1024
+            readme.write_bytes(b"x" * limit)
+            with patch("package_candidate.ROOT", checkout):
+                output = root / "at-limit.zip"
+                build(output)
+                with ZipFile(output) as archive:
+                    self.assertEqual(archive.getinfo("README.md").file_size, limit)
+                readme.write_bytes(b"x" * (limit + 1))
+                blocked = root / "above-limit.zip"
+                with self.assertRaisesRegex(ValueError, "source size"):
+                    build(blocked)
+                self.assertFalse(blocked.exists())
+                self.assertEqual(readme.stat().st_size, limit + 1)
+
+    def test_candidate_rejects_source_growth_after_descriptor_check(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "checkout"
+            for name in FILES:
+                destination = checkout / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, destination)
+            readme = checkout / "README.md"
+            readme.write_bytes(b"x")
+            initial = readme.stat()
+            actual_fstat = os.fstat
+            grown = False
+
+            def grow_after_stat(fd):
+                nonlocal grown
+                info = actual_fstat(fd)
+                if not grown and os.path.samestat(info, initial):
+                    grown = True
+                    with readme.open("ab") as source:
+                        source.write(b"x" * (2 * 1024 * 1024))
+                return info
+
+            output = root / "blocked.zip"
+            with patch("package_candidate.ROOT", checkout), patch("package_candidate.os.fstat", side_effect=grow_after_stat):
+                with self.assertRaisesRegex(ValueError, "source size"):
+                    build(output)
+            self.assertTrue(grown)
+            self.assertFalse(output.exists())
+
     def test_failed_archive_write_removes_incomplete_candidate(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
