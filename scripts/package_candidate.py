@@ -43,15 +43,28 @@ def build(destination):
         sort_keys=True, indent=2) + "\n").encode()
     flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     # Request private permissions at creation, not after bytes are written.
-    with os.fdopen(os.open(destination, flags, 0o600), "w+b") as target:
-        with ZipFile(target, "w") as archive:
-            for name, data in sorted(entries.items()):
-                entry = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
-                entry.create_system = 3
-                entry.external_attr = 0o100644 << 16
-                archive.writestr(entry, data)
-        target.seek(0)
-        return hashlib.sha256(target.read()).hexdigest()
+    fd = os.open(destination, flags, 0o600)
+    created = os.fstat(fd)
+    try:
+        with os.fdopen(fd, "w+b") as target:
+            with ZipFile(target, "w") as archive:
+                for name, data in sorted(entries.items()):
+                    entry = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+                    entry.create_system = 3
+                    entry.external_attr = 0o100644 << 16
+                    archive.writestr(entry, data)
+            target.seek(0)
+            return hashlib.sha256(target.read()).hexdigest()
+    except BaseException:
+        # Remove an incomplete archive, not an unrelated file substituted
+        # at the destination. This assumes a trusted destination directory.
+        try:
+            if os.path.samestat(created, os.lstat(destination)):
+                os.unlink(destination)
+        except OSError:
+            # Preserve the original exception if cleanup is unavailable.
+            pass
+        raise
 
 
 if __name__ == "__main__":
