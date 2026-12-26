@@ -24,7 +24,8 @@ Ao alterar funcionalidade, registrar no PR os comandos executados e os resultado
 - Cabeçalhos encaminhados, upstream indisponível (502 genérico, no-store e logs sem endereço interno) e IP spoofado. Resposta 503 do upstream mantém seu corpo e Retry-After.
 - Candidato ZIP: lista de fontes Go e testes completa, reconstrução idêntica
   após extração e suíte com detector de corridas executada sem baixar
-  dependências. Use `python3 scripts/test_candidate.py`.
+  dependências; falha de escrita remove o ZIP incompleto sem alterar
+  outros candidatos, permitindo nova tentativa. Use `python3 scripts/test_candidate.py`.
 
 ## Riscos e evolução
 

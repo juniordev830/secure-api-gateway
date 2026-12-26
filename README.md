@@ -94,7 +94,8 @@ a diretiva conflitante do upstream é descartada. Isso evita orientar caches a
 armazenarem respostas protegidas, mas não controla caches que ignorem HTTP.
 Veja o [guia do candidato 0.1.2](docs/CANDIDATO.md) para compilar e validar
 um ZIP reproduzível de criação exclusiva (permissões POSIX 0600 ou mais
-restritas), recusa de arquivos fonte ligados física ou simbolicamente
+restritas), recusa de arquivos fonte ligados física ou simbolicamente,
+limpeza do ZIP incompleto após falha de gravação em diretório confiável
 e testes completos, reconstrução a partir da
 extração, teste de loopback, medição e reversão. A licença autoral
 permanece indefinida; o pacote não constitui distribuição comercial.

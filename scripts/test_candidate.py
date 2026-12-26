@@ -82,6 +82,39 @@ class CandidateTest(unittest.TestCase):
             self.assertEqual(original.read_bytes(), b"synthetic fixture outside checkout")
             self.assertTrue(original.samefile(readme))
 
+    def test_failed_archive_write_removes_incomplete_candidate(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "candidate.zip"
+            previous = root / "previous.zip"
+            previous.write_bytes(b"previous valid candidate")
+            with patch("package_candidate.ZipFile.writestr", side_effect=OSError("synthetic write failure")):
+                with self.assertRaisesRegex(OSError, "synthetic write failure"):
+                    build(output)
+            self.assertFalse(output.exists())
+            self.assertEqual(previous.read_bytes(), b"previous valid candidate")
+            # A retry to the same destination must be possible.
+            build(output)
+            with ZipFile(output) as archive:
+                self.assertIsNone(archive.testzip())
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permits replacing an open file")
+    def test_failed_write_preserves_replacement_destination(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "candidate.zip"
+            replacement = root / "replacement.zip"
+            replacement.write_bytes(b"replacement fixture")
+
+            def fail_after_replacement(*args, **kwargs):
+                replacement.replace(output)
+                raise OSError("synthetic write failure")
+
+            with patch("package_candidate.ZipFile.writestr", side_effect=fail_after_replacement):
+                with self.assertRaisesRegex(OSError, "synthetic write failure"):
+                    build(output)
+            self.assertEqual(output.read_bytes(), b"replacement fixture")
+
     def test_candidate(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

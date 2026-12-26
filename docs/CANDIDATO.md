@@ -21,6 +21,11 @@ checkout e diretório de destino confiáveis; a inspeção não isola diretório
 hostis ou alterações concorrentes, e a proteção por ACL no Windows depende
 do ambiente. As regressões de pacote exercitam permissão de criação,
 exclusividade e recusa de alias de fonte usando dados sintéticos.
+Em caso de falha de gravação, o empacotador tenta remover somente o ZIP
+incompleto que criou, conferindo a identidade do arquivo; preserva o erro
+original se a limpeza não for possível. Isso não substitui um diretório
+confiável: a conferência e remoção não são atômicas. Os testes verificam
+a possibilidade de nova tentativa e a preservação de um arquivo substituto.
 O manifesto cobre hashes SHA-256; duas gerações
 com os mesmos arquivos são idênticas. A lista explícita de fontes rejeita
 qualquer arquivo Go ou teste de regressão não incluído (exceto diretórios
