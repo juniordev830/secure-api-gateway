@@ -16,11 +16,15 @@ go test -run '^$' -bench BenchmarkGatewayHealth -benchmem -count 5
 O destino deve ser novo. Em POSIX é criado com modo 0600 (ou mais
 restrito), não sobrescreve arquivos existentes nem segue links simbólicos
 de destino. O empacotador exige arquivos fonte regulares sem links
-simbólicos ou físicos, conferidos também pelo descritor aberto. Use somente
+simbólicos ou físicos, conferidos também pelo descritor aberto; cada fonte
+está limitada a 2 MiB pelo tamanho do descritor e pela leitura efetiva.
+Fontes maiores são recusadas antes de criar o ZIP, inclusive se crescerem
+além do limite depois da conferência. Use somente
 checkout e diretório de destino confiáveis; a inspeção não isola diretórios
 hostis ou alterações concorrentes, e a proteção por ACL no Windows depende
 do ambiente. As regressões de pacote exercitam permissão de criação,
-exclusividade e recusa de alias de fonte usando dados sintéticos.
+exclusividade, recusa de alias de fonte, limite exato de tamanho e crescimento
+durante a leitura usando dados sintéticos.
 Em caso de falha de gravação, o empacotador tenta remover somente o ZIP
 incompleto que criou, conferindo a identidade do arquivo; preserva o erro
 original se a limpeza não for possível. Isso não substitui um diretório
