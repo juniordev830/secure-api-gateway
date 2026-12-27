@@ -19,12 +19,15 @@ de destino. O empacotador exige arquivos fonte regulares sem links
 simbólicos ou físicos, conferidos também pelo descritor aberto; cada fonte
 está limitada a 2 MiB pelo tamanho do descritor e pela leitura efetiva.
 Fontes maiores são recusadas antes de criar o ZIP, inclusive se crescerem
-além do limite depois da conferência. Use somente
-checkout e diretório de destino confiáveis; a inspeção não isola diretórios
-hostis ou alterações concorrentes, e a proteção por ACL no Windows depende
+além do limite depois da conferência. O empacotador compara identidade,
+tamanho, número de links e metadados de modificação do arquivo antes da
+abertura, do descritor antes/depois da leitura e do caminho atual. Divergências
+detectáveis cancelam a criação do ZIP antes da publicação. Use somente
+checkout e diretório de destino confiáveis; a inspeção não impede escritores
+externos nem constitui snapshot atômico de todas as fontes, e a proteção por ACL no Windows depende
 do ambiente. As regressões de pacote exercitam permissão de criação,
 exclusividade, recusa de alias de fonte, limite exato de tamanho e crescimento
-durante a leitura usando dados sintéticos.
+durante a leitura usando dados sintéticos, inclusive alterações pequenas e substituição do caminho durante uma leitura.
 Em caso de falha de gravação, o empacotador tenta remover somente o ZIP
 incompleto que criou, conferindo a identidade do arquivo; preserva o erro
 original se a limpeza não for possível. Isso não substitui um diretório

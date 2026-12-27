@@ -32,6 +32,10 @@ flowchart TD
     F --> G["ReverseProxy: remove credenciais e força no-store"]
     G --> U["Upstream HTTP local fixo"]
     G -->|falha de transporte| X["502 genérico, no-store"]
+    subgraph DISTR["Distribuição local"]
+        S["Fontes autorizadas"] --> P["Empacotador · confere estabilidade durante leitura"]
+        P --> Z["ZIP interno e manifesto SHA-256"]
+    end
 ```
 
 Teste a saúde sem autenticação: `curl http://127.0.0.1:8080/health`.
@@ -100,7 +104,7 @@ armazenarem respostas protegidas, mas não controla caches que ignorem HTTP.
 Veja o [guia do candidato 0.1.2](docs/CANDIDATO.md) para compilar e validar
 um ZIP reproduzível de criação exclusiva (permissões POSIX 0600 ou mais
 restritas), recusa de arquivos fonte ligados física ou simbolicamente ou maiores que
-2 MiB por arquivo conferidos pelo descritor e pela leitura,
+2 MiB por arquivo conferidos pelo descritor e pela leitura, rejeição de alterações detectadas na origem durante essa leitura (incluindo troca do caminho),
 limpeza do ZIP incompleto após falha de gravação em diretório confiável
 e testes completos, reconstrução a partir da
 extração, teste de loopback, medição e reversão. A licença autoral

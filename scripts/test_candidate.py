@@ -135,6 +135,43 @@ class CandidateTest(unittest.TestCase):
             self.assertTrue(grown)
             self.assertFalse(output.exists())
 
+    @unittest.skipUnless(os.name == "posix", "POSIX permits replacing an open file")
+    def test_candidate_rejects_source_changes_during_read(self):
+        for operation in ("append", "replace"):
+            with self.subTest(operation=operation), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                checkout = root / "checkout"
+                for name in FILES:
+                    destination = checkout / name
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(ROOT / name, destination)
+                readme = checkout / "README.md"
+                readme.write_bytes(b"fictional content")
+                initial = readme.stat()
+                actual_fstat = os.fstat
+                changed = False
+
+                def change_after_stat(fd):
+                    nonlocal changed
+                    info = actual_fstat(fd)
+                    if not changed and os.path.samestat(info, initial):
+                        changed = True
+                        if operation == "append":
+                            with readme.open("ab") as source:
+                                source.write(b" changed")
+                        else:
+                            replacement = root / "replacement"
+                            replacement.write_bytes(b"fictional replacement")
+                            replacement.replace(readme)
+                    return info
+
+                output = root / "blocked.zip"
+                with patch("package_candidate.ROOT", checkout), patch("package_candidate.os.fstat", side_effect=change_after_stat):
+                    with self.assertRaisesRegex(ValueError, "source changed"):
+                        build(output)
+                self.assertTrue(changed)
+                self.assertFalse(output.exists())
+
     def test_failed_archive_write_removes_incomplete_candidate(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
