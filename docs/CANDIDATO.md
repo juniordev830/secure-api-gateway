@@ -47,6 +47,7 @@ incluindo o recorder, não a capacidade do proxy em produção.
 
 As respostas de rotas protegidas recebem `Cache-Control: no-store`, inclusive
 falhas locais; cabeçalhos e trailers de cache do upstream nesse campo são descartados, inclusive trailers não anunciados. Outros trailers são preservados.
+Falhas de cópia do corpo da resposta são registradas com mensagem genérica, sem o erro bruto do parser de trailers. Uma resposta já iniciada é interrompida, não substituída por um novo status.
 Não protege logs/caches de terceiros que ignorem a diretiva. Antes de expor
 serviço, são necessários TLS, autenticação por cliente, revisão da topologia,
 observabilidade e demais controles operacionais. Não há armazenamento durável;

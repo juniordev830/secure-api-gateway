@@ -38,6 +38,16 @@ func (body privateCacheBody) Close() error {
 	return err
 }
 
+// ReverseProxy may log raw body-copy errors outside ErrorHandler. Parser
+// errors can contain a malformed upstream line, so keep the diagnostic
+// while discarding the untrusted details.
+type privateProxyLog struct{}
+
+func (privateProxyLog) Write(p []byte) (int, error) {
+	log.Print("gateway: proxy response error")
+	return len(p), nil
+}
+
 type window struct {
 	since time.Time
 	count int
@@ -111,6 +121,7 @@ func NewHandler(upstream *url.URL, token string) (http.Handler, error) {
 	// forwarding metadata from the actual incoming request.
 	proxy := &httputil.ReverseProxy{
 		Transport: transport,
+		ErrorLog:  log.New(privateProxyLog{}, "", 0),
 		ModifyResponse: func(response *http.Response) error {
 			// The gateway already sets no-store on protected routes. Do not
 			// allow upstream headers to introduce contradictory cache directives.
