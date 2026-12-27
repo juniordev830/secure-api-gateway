@@ -24,6 +24,7 @@ Ao alterar funcionalidade, registrar no PR os comandos executados e os resultado
 - Carga alta e saturação dos 4.096 buckets, sem crescimento adicional do mapa.
 - Reutilização de bucket expirado e limpeza periódica de entradas antigas.
 - Cabeçalhos encaminhados, upstream indisponível (502 genérico, no-store e logs sem endereço interno) e IP spoofado. Resposta 503 do upstream mantém seu corpo e Retry-After.
+- Resposta interrompida durante a leitura: um trailer malformado sintético não aparece nos logs; permanece um diagnóstico genérico. O status HTTP já enviado não pode ser reescrito.
 - Candidato ZIP: lista de fontes Go e testes completa, reconstrução idêntica
   após extração e suíte com detector de corridas executada sem baixar
   dependências; troca ou alteração detectável de fonte durante a leitura aborta antes da criação; falha de escrita remove o ZIP incompleto sem alterar

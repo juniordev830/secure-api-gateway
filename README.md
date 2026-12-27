@@ -31,7 +31,8 @@ flowchart TD
     E --> F["Leitura limitada a 1 MiB"]
     F --> G["ReverseProxy: remove credenciais e força no-store"]
     G --> U["Upstream HTTP local fixo"]
-    G -->|falha de transporte| X["502 genérico, no-store"]
+    G -->|falha antes da resposta| X["502 genérico, no-store"]
+    G -->|falha durante resposta| Y["Conexão interrompida, log genérico"]
     subgraph DISTR["Distribuição local"]
         S["Fontes autorizadas"] --> P["Empacotador · confere estabilidade durante leitura"]
         P --> Z["ZIP interno e manifesto SHA-256"]
@@ -41,7 +42,7 @@ flowchart TD
 Teste a saúde sem autenticação: `curl http://127.0.0.1:8080/health`.
 Com um serviço fictício escutando na porta 9000, use
 `curl -H "Authorization: Bearer $GATEWAY_TOKEN" http://127.0.0.1:8080/api/check`.
-O recurso precisa existir no upstream. Se este estiver indisponível, o gateway retorna 502 sem detalhes internos, com `Cache-Control: no-store`. Respostas HTTP do upstream (inclusive 503) são encaminhadas normalmente.
+O recurso precisa existir no upstream. Se este estiver indisponível, o gateway retorna 502 sem detalhes internos, com `Cache-Control: no-store`. Respostas HTTP do upstream (inclusive 503) são encaminhadas normalmente. Se a transferência falhar depois que a resposta começou, o gateway interrompe a conexão em vez de tentar trocar o código HTTP já enviado; os logs internos do proxy registram uma mensagem genérica, sem detalhes do erro de leitura (que podem conter dados do upstream).
 
 Ao interromper o processo com Ctrl+C ou SIGTERM, o servidor deixa de aceitar
 novas conexões e aguarda as requisições em curso por até 65 segundos. Se o prazo
