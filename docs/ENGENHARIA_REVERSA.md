@@ -2,7 +2,7 @@
 
 ## Objetivo e fluxo
 
-Proxy HTTP com autenticação e limite de requisições. gateway.go reúne NewHandler e o contador de acesso. cmd/gateway/main.go configura o servidor e delega as decisões de encaminhamento ao handler.
+Proxy HTTP com autenticação e limite de requisições. gateway.go reúne NewHandler e o contador de acesso. cmd/gateway/main.go configura o servidor e delega as decisões de encaminhamento ao handler. O candidato interno reúne fontes explícitas em um ZIP e revalida a identidade e metadados da lista coletada, incluindo a cobertura Go, antes de criar o arquivo; isso não equivale a snapshot atômico.
 
 **Tecnologias identificadas** · Go.
 
@@ -14,6 +14,7 @@ Proxy HTTP com autenticação e limite de requisições. gateway.go reúne NewHa
 | --- | --- | --- |
 | [cmd/gateway/main.go](../cmd/gateway/main.go) | Ponto de leitura para entrada ou composição | `newHTTPServer`, `main` |
 | [gateway.go](../gateway.go) | Implementação | `allow`, `NewHandler` |
+| [scripts/package_candidate.py](../scripts/package_candidate.py) | Candidato interno de fontes | `build`, `check_go_sources` |
 
 ## Configuração e referências
 

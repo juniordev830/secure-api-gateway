@@ -34,7 +34,7 @@ flowchart TD
     G -->|falha antes da resposta| X["502 genérico, no-store"]
     G -->|falha durante resposta| Y["Conexão interrompida, log genérico"]
     subgraph DISTR["Distribuição local"]
-        S["Fontes autorizadas"] --> P["Empacotador · confere estabilidade durante leitura"]
+        S["Fontes autorizadas"] --> P["Empacotador · confere estabilidade de todas as fontes"]
         P --> Z["ZIP interno e manifesto SHA-256"]
     end
 ```
@@ -105,7 +105,7 @@ armazenarem respostas protegidas, mas não controla caches que ignorem HTTP.
 Veja o [guia do candidato 0.1.2](docs/CANDIDATO.md) para compilar e validar
 um ZIP reproduzível de criação exclusiva (permissões POSIX 0600 ou mais
 restritas), recusa de arquivos fonte ligados física ou simbolicamente ou maiores que
-2 MiB por arquivo conferidos pelo descritor e pela leitura, rejeição de alterações detectadas na origem durante essa leitura (incluindo troca do caminho),
+2 MiB por arquivo conferidos pelo descritor e pela leitura, rejeição de alterações detectadas na origem durante essa leitura (incluindo troca do caminho) e nova conferência de todas as fontes e da lista Go antes de criar o ZIP,
 limpeza do ZIP incompleto após falha de gravação em diretório confiável
 e testes completos, reconstrução a partir da
 extração, teste de loopback, medição e reversão. A licença autoral
