@@ -172,6 +172,45 @@ class CandidateTest(unittest.TestCase):
                 self.assertTrue(changed)
                 self.assertFalse(output.exists())
 
+    def test_candidate_rechecks_all_collected_sources(self):
+        for operation in ("update previous source", "add Go source"):
+            with self.subTest(operation=operation), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                checkout = root / "checkout"
+                for name in FILES:
+                    destination = checkout / name
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(ROOT / name, destination)
+                readme = checkout / "README.md"
+                readme.write_bytes(b"synthetic documentation v1")
+                next_source = checkout / "go.mod"
+                added = checkout / "new_fixture.go"
+                original_open = os.open
+                changed = False
+
+                def change_before_next_read(path, flags, *args, **kwargs):
+                    nonlocal changed
+                    if not changed and path == next_source:
+                        changed = True
+                        if operation == "update previous source":
+                            readme.write_bytes(b"synthetic revised documentation v2")
+                        else:
+                            added.write_text("package gateway\n", encoding="utf-8")
+                    return original_open(path, flags, *args, **kwargs)
+
+                output = root / "blocked.zip"
+                with patch("package_candidate.ROOT", checkout), patch(
+                    "package_candidate.os.open", side_effect=change_before_next_read
+                ):
+                    with self.assertRaisesRegex(ValueError, "source changed|Go source"):
+                        build(output)
+                self.assertTrue(changed)
+                self.assertFalse(output.exists())
+                if operation == "update previous source":
+                    self.assertEqual(readme.read_bytes(), b"synthetic revised documentation v2")
+                else:
+                    self.assertEqual(added.read_text(encoding="utf-8"), "package gateway\n")
+
     def test_failed_archive_write_removes_incomplete_candidate(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

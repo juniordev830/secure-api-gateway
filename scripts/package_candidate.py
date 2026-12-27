@@ -22,7 +22,7 @@ def fingerprint(info):
             info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
-def build(destination):
+def check_go_sources():
     # Keep distribution explicit, but fail closed if a new Go source/test
     # would be silently excluded from the archive.
     sources = {
@@ -32,7 +32,12 @@ def build(destination):
     }
     if sources != {name for name in FILES if name.endswith(".go")}:
         raise ValueError("Go source files differ from the candidate allowlist")
+
+
+def build(destination):
+    check_go_sources()
     entries = {}
+    collected = {}
     for name in FILES:
         path = ROOT / name
         before = path.lstat()
@@ -59,6 +64,18 @@ def build(destination):
                     or fingerprint(after) != fingerprint(current)):
                 raise ValueError("candidate source changed during read")
             entries[name] = data
+            collected[name] = fingerprint(after)
+    # A previously collected file may change while a later one is read.
+    # Recheck the whole set before creating a candidate in an exclusive path.
+    for name, expected in collected.items():
+        path = ROOT / name
+        try:
+            current = path.lstat()
+            if path.resolve() != path or fingerprint(current) != expected:
+                raise ValueError("candidate source changed during collection")
+        except (OSError, RuntimeError):
+            raise ValueError("candidate source changed during collection") from None
+    check_go_sources()
     entries["MANIFEST.json"] = (json.dumps({"version": "0.1.2", "status": "internal-source-candidate",
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in entries.items()}},
         sort_keys=True, indent=2) + "\n").encode()

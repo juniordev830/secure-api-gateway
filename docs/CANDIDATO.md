@@ -22,12 +22,12 @@ Fontes maiores são recusadas antes de criar o ZIP, inclusive se crescerem
 além do limite depois da conferência. O empacotador compara identidade,
 tamanho, número de links e metadados de modificação do arquivo antes da
 abertura, do descritor antes/depois da leitura e do caminho atual. Divergências
-detectáveis cancelam a criação do ZIP antes da publicação. Use somente
+detectáveis cancelam a criação do ZIP antes da publicação. Após a coleta, verifica novamente os metadados de todas as fontes e a lista completa de arquivos Go, recusando mudanças em fontes já lidas ou novos arquivos Go não incluídos. Use somente
 checkout e diretório de destino confiáveis; a inspeção não impede escritores
 externos nem constitui snapshot atômico de todas as fontes, e a proteção por ACL no Windows depende
 do ambiente. As regressões de pacote exercitam permissão de criação,
 exclusividade, recusa de alias de fonte, limite exato de tamanho e crescimento
-durante a leitura usando dados sintéticos, inclusive alterações pequenas e substituição do caminho durante uma leitura.
+durante a leitura usando dados sintéticos, inclusive alterações pequenas e substituição do caminho durante uma leitura. Os testes também alteram uma fonte já coletada e adicionam um arquivo Go durante a coleta seguinte, confirmando que não se cria um ZIP inconsistente nesses casos.
 Em caso de falha de gravação, o empacotador tenta remover somente o ZIP
 incompleto que criou, conferindo a identidade do arquivo; preserva o erro
 original se a limpeza não for possível. Isso não substitui um diretório

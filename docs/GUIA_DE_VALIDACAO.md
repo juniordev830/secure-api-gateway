@@ -27,7 +27,7 @@ Ao alterar funcionalidade, registrar no PR os comandos executados e os resultado
 - Resposta interrompida durante a leitura: um trailer malformado sintético não aparece nos logs; permanece um diagnóstico genérico. O status HTTP já enviado não pode ser reescrito.
 - Candidato ZIP: lista de fontes Go e testes completa, reconstrução idêntica
   após extração e suíte com detector de corridas executada sem baixar
-  dependências; troca ou alteração detectável de fonte durante a leitura aborta antes da criação; falha de escrita remove o ZIP incompleto sem alterar
+  dependências; troca ou alteração detectável de fonte durante a leitura, inclusive de uma fonte já coletada, e inclusão de arquivo Go fora da lista durante a coleta abortam antes da criação; falha de escrita remove o ZIP incompleto sem alterar
   outros candidatos, permitindo nova tentativa. Use `python3 scripts/test_candidate.py`.
 
 ## Riscos e evolução
