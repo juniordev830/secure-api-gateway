@@ -16,6 +16,8 @@ Ao alterar funcionalidade, registrar no PR os comandos executados e os resultado
 
 ## Cenários a incluir na regressão
 
+- Encerramento local por cancelamento: requisição ativa completa antes da saída;
+  no prazo expirado a conexão e o contexto ativo são encerrados e há erro.
 - Múltiplos cabeçalhos `Authorization` e rota protegida sem token.
 - Um ou mais espaços ASCII no esquema Bearer, sem aceitar separadores de
   tabulação, outros caracteres de espaço ou credenciais incorretas.

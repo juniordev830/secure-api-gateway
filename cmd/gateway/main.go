@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	gateway "example.com/secure-api-gateway"
@@ -22,6 +27,36 @@ func newHTTPServer(addr string, handler http.Handler) *http.Server {
 	}
 }
 
+// Drain active requests on a stop signal, but bound the wait and close
+// remaining connections on timeout. Do not cancel active requests merely
+// because the process received a shutdown signal.
+func serveUntilStopped(ctx context.Context, server *http.Server, listener net.Listener, grace time.Duration) error {
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	select {
+	case err := <-done:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		deadline, cancel := context.WithTimeout(context.Background(), grace)
+		defer cancel()
+		err := server.Shutdown(deadline)
+		if err != nil {
+			_ = server.Close()
+		}
+		serveErr := <-done
+		if err != nil {
+			return err
+		}
+		if !errors.Is(serveErr, http.ErrServerClosed) {
+			return serveErr
+		}
+		return nil
+	}
+}
+
 func main() {
 	target := os.Getenv("GATEWAY_UPSTREAM")
 	if target == "" {
@@ -35,6 +70,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	server := newHTTPServer("127.0.0.1:8080", handler)
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		log.Fatal("gateway could not start listener")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	log.Println("Gateway listening on 127.0.0.1:8080")
-	log.Fatal(newHTTPServer("127.0.0.1:8080", handler).ListenAndServe())
+	if err := serveUntilStopped(ctx, server, listener, 65*time.Second); err != nil {
+		log.Fatal("gateway stopped with an error")
+	}
 }

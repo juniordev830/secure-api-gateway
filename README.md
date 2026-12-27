@@ -23,7 +23,7 @@ go run ./cmd/gateway
 
 ```mermaid
 flowchart TD
-    A["Cliente HTTP local"] --> B["cmd/gateway: servidor e timeouts"]
+    A["Cliente HTTP local"] --> B["cmd/gateway: servidor, timeouts e encerramento"]
     B --> C{"Rota"}
     C -->|health| H["200 público"]
     C -->|api| D["Validação da rota e limite por IP"]
@@ -38,6 +38,11 @@ Teste a saúde sem autenticação: `curl http://127.0.0.1:8080/health`.
 Com um serviço fictício escutando na porta 9000, use
 `curl -H "Authorization: Bearer $GATEWAY_TOKEN" http://127.0.0.1:8080/api/check`.
 O recurso precisa existir no upstream. Se este estiver indisponível, o gateway retorna 502 sem detalhes internos, com `Cache-Control: no-store`. Respostas HTTP do upstream (inclusive 503) são encaminhadas normalmente.
+
+Ao interromper o processo com Ctrl+C ou SIGTERM, o servidor deixa de aceitar
+novas conexões e aguarda as requisições em curso por até 65 segundos. Se o prazo
+expirar, fecha conexões restantes e termina com erro. Isso não garante conclusão
+de operações do upstream nem persistência do limite em memória.
 
 ## Testes
 
