@@ -17,6 +17,11 @@ FILES = ("README.md", "go.mod", "gateway.go", "gateway_test.go",
          ".github/workflows/ci.yml", "scripts/package_candidate.py", "scripts/test_candidate.py")
 
 
+def fingerprint(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
 def build(destination):
     # Keep distribution explicit, but fail closed if a new Go source/test
     # would be silently excluded from the archive.
@@ -30,7 +35,8 @@ def build(destination):
     entries = {}
     for name in FILES:
         path = ROOT / name
-        if path.resolve() != path or not path.is_file():
+        before = path.lstat()
+        if path.resolve() != path or not stat.S_ISREG(before.st_mode):
             raise ValueError("candidate requires regular source files")
         flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
         flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -43,6 +49,15 @@ def build(destination):
             data = source.read(MAX_SOURCE_BYTES + 1)
             if len(data) > MAX_SOURCE_BYTES:
                 raise ValueError("candidate source size exceeds 2 MiB")
+            after = os.fstat(source.fileno())
+            try:
+                current = path.lstat()
+            except OSError:
+                raise ValueError("candidate source changed during read") from None
+            if (len(data) != info.st_size or fingerprint(before) != fingerprint(info)
+                    or fingerprint(info) != fingerprint(after)
+                    or fingerprint(after) != fingerprint(current)):
+                raise ValueError("candidate source changed during read")
             entries[name] = data
     entries["MANIFEST.json"] = (json.dumps({"version": "0.1.2", "status": "internal-source-candidate",
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in entries.items()}},
