@@ -343,7 +343,7 @@ func TestRejectsNonCanonicalRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, route := range []string{"/api/../health", "/api/jobs//list", "/api/jobs%2Flist", "/api/jobs%5Clist"} {
+	for _, route := range []string{"/api/../health", "/api/jobs//list", "/api/jobs%2Flist", "/api/jobs%5Clist", "/api/jobs%00", "/api/jobs%0A", "/api/jobs%7F", "/api/jobs%C2%85", "/api/jobs%FF"} {
 		req := httptest.NewRequest(http.MethodGet, route, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		response := httptest.NewRecorder()
@@ -389,5 +389,28 @@ func TestValidatedUpstreamCannotBeChangedByCaller(t *testing.T) {
 	h.ServeHTTP(unauth, httptest.NewRequest(http.MethodGet, "/api/test", nil))
 	if unauth.Code != http.StatusUnauthorized || unauth.Header().Get("WWW-Authenticate") != `Bearer realm="api"` {
 		t.Fatal("missing authentication challenge")
+	}
+}
+
+func TestValidUnicodeRoutePreserved(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/café/" || r.URL.RawQuery != "limit=3" {
+			t.Errorf("valid route changed: %q", r.URL.Path)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer target.Close()
+	upstream, _ := url.Parse(target.URL)
+	token := strings.Repeat("a", 40)
+	handler, err := NewHandler(upstream, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/caf%C3%A9/?limit=3", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("valid unicode route returned %d", response.Code)
 	}
 }

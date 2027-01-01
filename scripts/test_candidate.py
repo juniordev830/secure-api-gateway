@@ -211,6 +211,44 @@ class CandidateTest(unittest.TestCase):
                 else:
                     self.assertEqual(added.read_text(encoding="utf-8"), "package gateway\n")
 
+    def test_candidate_unpublished_until_archive_complete(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "candidate.zip"
+            original_write = ZipFile.writestr
+
+            def verify_unpublished(archive, *args, **kwargs):
+                self.assertFalse(output.exists(), "partial archive is already public")
+                return original_write(archive, *args, **kwargs)
+
+            with patch("package_candidate.ZipFile.writestr", autospec=True,
+                       side_effect=verify_unpublished):
+                build(output)
+            with ZipFile(output) as archive:
+                self.assertIsNone(archive.testzip())
+            self.assertEqual(list(root.iterdir()), [output])
+
+    def test_candidate_preserves_concurrent_destination(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "candidate.zip"
+            original_write = ZipFile.writestr
+            written = False
+
+            def create_destination(archive, *args, **kwargs):
+                nonlocal written
+                if not written:
+                    written = True
+                    output.write_bytes(b"synthetic independent archive")
+                return original_write(archive, *args, **kwargs)
+
+            with patch("package_candidate.ZipFile.writestr", autospec=True,
+                       side_effect=create_destination):
+                with self.assertRaises(FileExistsError):
+                    build(output)
+            self.assertEqual(output.read_bytes(), b"synthetic independent archive")
+            self.assertEqual(list(root.iterdir()), [output])
+
     def test_failed_archive_write_removes_incomplete_candidate(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -243,6 +281,51 @@ class CandidateTest(unittest.TestCase):
                 with self.assertRaisesRegex(OSError, "synthetic write failure"):
                     build(output)
             self.assertEqual(output.read_bytes(), b"replacement fixture")
+
+    def test_candidate_aggregate_limit(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "checkout"
+            for name in FILES:
+                destination = checkout / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, destination)
+            for name in FILES[:5]:
+                (checkout / name).write_bytes(b"x" * (2 * 1024 * 1024))
+            output = root / "blocked.zip"
+            with patch("package_candidate.ROOT", checkout):
+                with self.assertRaisesRegex(ValueError, "total"):
+                    build(output)
+            self.assertFalse(output.exists())
+
+    def test_candidate_rejects_source_change_during_archive(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "checkout"
+            for name in FILES:
+                destination = checkout / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, destination)
+            output = root / "blocked.zip"
+            original_write = ZipFile.writestr
+            def write_and_change(archive, *args, **kwargs):
+                (checkout / "README.md").write_bytes(b"synthetic revision")
+                return original_write(archive, *args, **kwargs)
+            with patch("package_candidate.ROOT", checkout), patch(
+                "package_candidate.ZipFile.writestr", autospec=True,
+                side_effect=write_and_change
+            ):
+                with self.assertRaisesRegex(ValueError, "source changed"):
+                    build(output)
+            self.assertFalse(output.exists())
+
+    def test_candidate_refuses_sync_failure(self):
+        with TemporaryDirectory() as tmp:
+            output = Path(tmp) / "blocked.zip"
+            with patch("package_candidate.os.fsync", side_effect=OSError("sync failed")):
+                with self.assertRaisesRegex(OSError, "sync failed"):
+                    build(output)
+            self.assertFalse(output.exists())
 
     def test_candidate(self):
         with TemporaryDirectory() as tmp:

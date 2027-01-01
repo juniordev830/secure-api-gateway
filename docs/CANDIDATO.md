@@ -17,7 +17,8 @@ O destino deve ser novo. Em POSIX é criado com modo 0600 (ou mais
 restrito), não sobrescreve arquivos existentes nem segue links simbólicos
 de destino. O empacotador exige arquivos fonte regulares sem links
 simbólicos ou físicos, conferidos também pelo descritor aberto; cada fonte
-está limitada a 2 MiB pelo tamanho do descritor e pela leitura efetiva.
+está limitada a 2 MiB pelo tamanho do descritor e pela leitura efetiva;
+o conjunto de fontes está limitado a 8 MiB.
 Fontes maiores são recusadas antes de criar o ZIP, inclusive se crescerem
 além do limite depois da conferência. O empacotador compara identidade,
 tamanho, número de links e metadados de modificação do arquivo antes da
@@ -28,11 +29,16 @@ externos nem constitui snapshot atômico de todas as fontes, e a proteção por 
 do ambiente. As regressões de pacote exercitam permissão de criação,
 exclusividade, recusa de alias de fonte, limite exato de tamanho e crescimento
 durante a leitura usando dados sintéticos, inclusive alterações pequenas e substituição do caminho durante uma leitura. Os testes também alteram uma fonte já coletada e adicionam um arquivo Go durante a coleta seguinte, confirmando que não se cria um ZIP inconsistente nesses casos.
-Em caso de falha de gravação, o empacotador tenta remover somente o ZIP
-incompleto que criou, conferindo a identidade do arquivo; preserva o erro
-original se a limpeza não for possível. Isso não substitui um diretório
-confiável: a conferência e remoção não são atômicas. Os testes verificam
-a possibilidade de nova tentativa e a preservação de um arquivo substituto.
+O ZIP é escrito em diretório temporário privado no mesmo sistema de arquivos,
+sincronizado com fsync, conferido por CRC, lista e conteúdo e publicado
+somente após nova leitura das fontes mediante hard link exclusivo.
+Os testes cobrem limite agregado, alteração durante a geração e falha de fsync.
+Uma falha de escrita não deixa arquivo parcial no destino; se outra execução
+criar o destino nesse intervalo, seu arquivo permanece intacto. A limpeza
+normal remove o temporário; interrupções abruptas podem deixá-lo. Requer
+suporte a hard links e diretório pai confiável; não garante durabilidade
+após queda de energia. Os testes verificam visibilidade somente após
+publicação, nova tentativa e preservação de destino concorrente.
 O manifesto cobre hashes SHA-256; duas gerações
 com os mesmos arquivos são idênticas. A lista explícita de fontes rejeita
 qualquer arquivo Go ou teste de regressão não incluído (exceto diretórios

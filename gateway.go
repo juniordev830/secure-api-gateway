@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -97,6 +99,27 @@ func (l *limiter) allow(key string) bool {
 	return true
 }
 
+// validQuery rejects ambiguous or malformed query data rather than allowing
+// ReverseProxy to silently discard malformed parameters. Keep valid raw
+// queries untouched so repeated keys, empty values and ordering survive.
+func validQuery(raw string) bool {
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		return false
+	}
+	for key, entries := range values {
+		if !utf8.ValidString(key) || strings.IndexFunc(key, unicode.IsControl) >= 0 {
+			return false
+		}
+		for _, value := range entries {
+			if !utf8.ValidString(value) || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func NewHandler(upstream *url.URL, token string) (http.Handler, error) {
 	if len(token) < 32 || len(token) > 4096 || strings.TrimSpace(token) != token ||
 		strings.IndexFunc(token, func(r rune) bool { return r < 32 || r == 127 }) >= 0 {
@@ -169,9 +192,11 @@ func NewHandler(upstream *url.URL, token string) (http.Handler, error) {
 		w.Header().Set("Cache-Control", "no-store")
 		canonical := path.Clean(req.URL.Path)
 		escaped := strings.ToLower(req.URL.EscapedPath())
-		if canonical != strings.TrimSuffix(req.URL.Path, "/") ||
+		// Reject malformed decoded text before any local upstream receives it.
+		if !utf8.ValidString(req.URL.Path) || strings.IndexFunc(req.URL.Path, unicode.IsControl) >= 0 ||
+			canonical != strings.TrimSuffix(req.URL.Path, "/") ||
 			strings.ContainsAny(req.URL.Path, "\\%") || strings.Contains(escaped, "%2f") ||
-			req.Method == http.MethodConnect || req.Header.Get("Upgrade") != "" {
+			req.Method == http.MethodConnect || req.Header.Get("Upgrade") != "" || !validQuery(req.URL.RawQuery) {
 			http.Error(w, "invalid API route", http.StatusBadRequest)
 			return
 		}
@@ -223,6 +248,13 @@ func NewHandler(upstream *url.URL, token string) (http.Handler, error) {
 		}
 		if int64(len(body)) > maxRequestBodyBytes {
 			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		// Embedded callers can construct inconsistent requests without the
+		// net/http server's framing checks. Do not silently normalize a
+		// positive declared length that disagrees with the buffered body.
+		if req.ContentLength > 0 && int64(len(body)) != req.ContentLength {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
 			return
 		}
 		upstreamContext, cancel := context.WithTimeout(req.Context(), 45*time.Second)

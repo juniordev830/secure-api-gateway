@@ -26,16 +26,17 @@ flowchart TD
     A["Cliente HTTP local"] --> B["cmd/gateway: servidor, timeouts e encerramento"]
     B --> C{"Rota"}
     C -->|health| H["200 público"]
-    C -->|api| D["Validação da rota e limite por IP"]
+    C -->|api| D["Validação de rota e query UTF-8; limite por IP"]
     D --> E["Token Bearer e limite de concorrência"]
     E --> F["Leitura limitada a 1 MiB"]
-    F --> G["ReverseProxy: remove credenciais e força no-store"]
+    F --> G["Confere comprimento declarado; proxy remove credenciais e força no-store"]
     G --> U["Upstream HTTP local fixo"]
     G -->|falha antes da resposta| X["502 genérico, no-store"]
     G -->|falha durante resposta| Y["Conexão interrompida, log genérico"]
     subgraph DISTR["Distribuição local"]
         S["Fontes autorizadas"] --> P["Empacotador · confere estabilidade de todas as fontes"]
-        P --> Z["ZIP interno e manifesto SHA-256"]
+        P --> T["ZIP privado · fsync, CRC e conferência final das fontes"]
+        T -->|hard link exclusivo| Z["ZIP interno e manifesto SHA-256"]
     end
 ```
 
@@ -89,7 +90,9 @@ Projeto de Engenharia de Software mantido na conta [juniordev830](https://github
 
 O [guia de validação](docs/GUIA_DE_VALIDACAO.md) descreve o estado do código, as verificações reproduzíveis e os riscos a observar ao revisar novas alterações.
 
-O token de gateway deve ter de 32 a 4.096 caracteres, sem espaços nas extremidades nem controles. O proxy verifica integralmente o corpo antes de enviá-lo ao upstream: mesmo em requisições chunked ou sem `Content-Length`, um corpo acima de 1 MiB recebe HTTP 413 sem envio parcial ao serviço local.
+Caminhos de API devem ser UTF-8 válidos e não conter caracteres de controle Unicode após decodificação. Rotas Unicode válidas (por exemplo, `/api/caf%C3%A9/`) continuam disponíveis, inclusive com query string. Caminhos rejeitados recebem 400 antes do encaminhamento ao upstream. A query também é validada integralmente: escapes inválidos, separadores ponto e vírgula não escapados e chaves/valores com UTF-8 inválido ou controles são recusados com 400, sem encaminhar partes do pedido. Chaves repetidas, ordem, valores vazios e Unicode válido são preservados; ponto e vírgula literal deve ser codificado como `%3B`.
+
+O token de gateway deve ter de 32 a 4.096 caracteres, sem espaços nas extremidades nem controles. O proxy verifica integralmente o corpo antes de enviá-lo ao upstream: mesmo em requisições chunked ou sem `Content-Length`, um corpo acima de 1 MiB recebe HTTP 413 sem envio parcial ao serviço local. Em chamadas diretas ao handler, um comprimento positivo declarado que não corresponda ao corpo lido recebe HTTP 400 genérico antes do proxy; corpos de comprimento desconhecido continuam aceitos dentro do limite.
 
 ## Código e roteiro de estudo
 
@@ -105,8 +108,8 @@ armazenarem respostas protegidas, mas não controla caches que ignorem HTTP.
 Veja o [guia do candidato 0.1.2](docs/CANDIDATO.md) para compilar e validar
 um ZIP reproduzível de criação exclusiva (permissões POSIX 0600 ou mais
 restritas), recusa de arquivos fonte ligados física ou simbolicamente ou maiores que
-2 MiB por arquivo conferidos pelo descritor e pela leitura, rejeição de alterações detectadas na origem durante essa leitura (incluindo troca do caminho) e nova conferência de todas as fontes e da lista Go antes de criar o ZIP,
-limpeza do ZIP incompleto após falha de gravação em diretório confiável
+2 MiB por arquivo e 8 MiB no conjunto de fontes, conferidos pelo descritor e pela leitura, rejeição de alterações detectadas na origem durante essa leitura (incluindo troca do caminho) e nova conferência de todas as fontes e da lista Go antes de criar o ZIP,
+gravação em diretório temporário privado e publicação exclusiva por hard link somente após sincronizar e validar o ZIP e reler as fontes (requer suporte do sistema de arquivos; uma interrupção abrupta pode deixar o temporário; não garante durabilidade após queda de energia) em diretório confiável
 e testes completos, reconstrução a partir da
 extração, teste de loopback, medição e reversão. A licença autoral
 permanece indefinida; o pacote não constitui distribuição comercial.
