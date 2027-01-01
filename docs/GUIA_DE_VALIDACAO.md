@@ -40,3 +40,9 @@ O limite de buckets evita crescimento ilimitado de memória, mas pode recusar no
 - [ ] Testes e exemplo documentados, quando aplicável.
 - [ ] Nenhum segredo ou dado de cliente adicionado.
 - [ ] Código revisado em branch, sem merge automático.
+
+### Query string
+
+A suíte `TestQueryValidationPreservesValidRequests` comprova, em upstream local fictício, que parâmetros inválidos não são parcialmente enviados; valores Unicode, chaves repetidas, vazios e ponto e vírgula escapado preservam a query original. Não é validação semântica específica da API.
+
+- Chamadas diretas ao handler: comprimento positivo declarado maior ou menor que o corpo, ou corpo ausente, recebe 400/no-store sem chegar ao upstream; comprimentos exatos e desconhecidos continuam aceitos.
